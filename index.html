@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chuchote</title>
+<style>
+:root{color-scheme:light dark;--bg:#dfe9ff;--card:#fff;--ink:#17204d;--pop:#3d52e0}
+@media(prefers-color-scheme:dark){:root{--bg:#10153a;--card:#1c2457;--ink:#eef1ff;--pop:#7384ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 ui-rounded,system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:28px 18px}
+h1{font-size:2.3rem;margin:0 0 18px}
+.b{background:var(--card);border-radius:24px 24px 24px 6px;padding:18px;margin-bottom:14px;overflow-wrap:anywhere}
+input,textarea,button{width:100%;font:inherit;border-radius:14px;padding:13px;margin-top:10px}
+input,textarea{background:transparent;color:inherit;border:2px solid var(--pop)}
+button{border:0;background:var(--pop);color:#fff;font-weight:700}
+.s{background:transparent;color:var(--pop)}
+h1{animation:flotte 3s ease-in-out infinite}
+.b,input,textarea,button{animation:pop .45s cubic-bezier(.2,1.5,.4,1) backwards}
+button{transition:transform .15s}
+button:active{transform:scale(.94)}
+.envol{position:fixed;left:50%;bottom:30%;font-size:3rem;pointer-events:none;animation:envol 1.2s ease-in forwards}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.9)}}
+@keyframes flotte{50%{transform:translateY(-6px)}}
+@keyframes envol{to{opacity:0;transform:translate(80px,-60vh) rotate(25deg) scale(.5)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.envol{display:none}}
+</style>
+</head>
+<body>
+<main><h1>Chuchote</h1><div id="app"></div><p id="info" role="status"></p><footer style="text-align:center;opacity:.7;margin-top:32px">Créé par Th3rE</footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Connexion à ton projet Supabase (valeurs publiques)
+const URL_SB = "https://cadrosrnonzogjoqnnmk.supabase.co";
+const CLE = "sb_publishable_w64eSGmcicPl4YGqPevq2Q_0xRzDz7_";
+
+const db = supabase.createClient(URL_SB, CLE);
+const app = document.getElementById("app");
+const info = document.getElementById("info");
+const pour = new URLSearchParams(location.search).get("a");
+
+function el(tag, props = {}, parent = app) {
+  const e = Object.assign(document.createElement(tag), props);
+  parent.appendChild(e);
+  return e;
+}
+async function appel(nom, args) {
+  info.textContent = "Patiente…";
+  const { data, error } = await db.rpc(nom, args);
+  info.textContent = error ? error.message : "";
+  return error ? null : (data ?? true);
+}
+
+function ecrire() {
+  el("div", { className: "b", textContent: "Écris un message anonyme à " + pour });
+  const t = el("textarea", { rows: 4, maxLength: 300, placeholder: "Ton message (reste gentil)" });
+  el("button", { textContent: "Envoyer", onclick: async () => {
+    if (await appel("envoyer", { p_pseudo: pour, p_texte: t.value })) {
+      t.value = "";
+      info.textContent = "Message envoyé.";
+      const v = el("div", { className: "envol", textContent: "💌" }, document.body);
+      setTimeout(() => v.remove(), 1300);
+    }
+  }});
+  el("button", { className: "s", textContent: "Créer mon propre lien", onclick: () => location.href = location.pathname });
+}
+
+function accueil() {
+  app.textContent = "";
+  const p = el("input", { placeholder: "Ton pseudo (lettres et chiffres)", maxLength: 20 });
+  const c = el("input", { type: "password", placeholder: "Code secret (8 caractères minimum)" });
+  const args = () => ({ p_pseudo: p.value.trim().toLowerCase(), p_code: c.value });
+  el("button", { textContent: "Créer mon lien", onclick: async () => {
+    if (await appel("creer", args())) boite(args());
+  }});
+  el("button", { className: "s", textContent: "Ouvrir ma boîte", onclick: () => boite(args()) });
+}
+
+async function boite(a) {
+  const liste = await appel("lire", a);
+  if (!liste) return;
+  app.textContent = "";
+  const lien = location.origin + location.pathname + "?a=" + a.p_pseudo;
+  el("div", { className: "b", textContent: "Ton lien : " + lien });
+  el("button", { textContent: "Copier le lien", onclick: async () => {
+    await navigator.clipboard.writeText(lien);
+    info.textContent = "Lien copié.";
+  }});
+  el("button", { className: "s", textContent: "Actualiser", onclick: () => boite(a) });
+  if (!liste.length) el("p", { textContent: "Aucun message. Partage ton lien pour en recevoir." });
+  for (const m of liste) {
+    const carte = el("div", { className: "b", textContent: m.texte });
+    el("button", { className: "s", textContent: "Signaler", onclick: async () => {
+      if (await appel("signaler", { ...a, p_id: m.id })) info.textContent = "Message signalé.";
+    }}, carte);
+    el("button", { className: "s", textContent: "Supprimer", onclick: async () => {
+      if (await appel("supprimer", { ...a, p_id: m.id })) carte.remove();
+    }}, carte);
+  }
+}
+
+pour ? ecrire() : accueil();
+</script>
+</body>
+</html>
